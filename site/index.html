@@ -4,7 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Explore five companies’ disclosed debt maturities and model how refinancing changes their cash balances.">
-  <meta name="theme-color" content="#f5f1eb">
+  <meta name="theme-color" content="#f3f2ee" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0a1214" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://refilens.pages.dev/">
   <meta property="og:title" content="RefiLens | Corporate Debt &amp; Liquidity Simulator">
@@ -23,25 +25,45 @@
       location.replace(simulator.href);
     }
   </script>
-  <link rel="icon" type="image/svg+xml" href="mark.svg?v=4">
-  <link rel="stylesheet" href="styles.css?v=8">
-  <script type="module" src="app.js?v=8"></script>
+  <link rel="icon" type="image/svg+xml" href="mark.svg?v=5">
+  <link rel="preload" href="fonts/DMSans-var.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="styles.css?v=9">
+  <script type="module" src="app.js?v=9"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to the simulator</a>
-  <header class="shell masthead">
-    <a class="brand" href="./"><img src="mark.svg?v=4" width="48" height="48" alt=""><span class="brand-wordmark">RefiLens<small>Debt &amp; liquidity analysis</small></span></a>
-    <span class="header-note">FY2025 filings · USD</span>
+  <header class="sitebar">
+    <div class="shell masthead">
+      <a class="brand" href="./"><img src="mark.svg?v=5" width="40" height="40" alt=""><span class="brand-wordmark">RefiLens<small>Debt &amp; liquidity analysis</small></span></a>
+      <nav class="sitenav" id="sitenav" aria-label="Sections" hidden>
+        <a href="#simulator">Simulator</a>
+        <a href="#comparison">Cash path</a>
+        <a href="#limites">Reserve</a>
+        <a href="#steel-comparison">Peers</a>
+      </nav>
+      <span class="header-note"><i aria-hidden="true"></i>FY2025 filings · USD</span>
+    </div>
   </header>
 
   <main id="main" class="shell">
     <div class="intro">
+      <svg class="lens" viewBox="0 0 420 420" aria-hidden="true" focusable="false">
+        <circle cx="210" cy="210" r="196"/><circle cx="210" cy="210" r="148"/><circle cx="210" cy="210" r="100"/><circle cx="210" cy="210" r="52"/>
+        <path d="M210 14v392M14 210h392"/>
+      </svg>
+      <p class="eyebrow intro-eyebrow">SEC 10-K filings · Scenario lab</p>
       <h1>How much cash is left<br class="desktop-break"> <span>after debt comes due?</span></h1>
-      <p>Choose a company and test how higher rates, less refinancing or weaker operations affect its cash.</p>
+      <p class="intro-lede">Choose a company and test how higher rates, less refinancing or weaker operations affect its cash.</p>
       <div id="intro-actions" class="intro-actions" hidden>
         <button id="start-nucor-guide" class="guide-start" type="button" aria-controls="nucor-walkthrough" aria-expanded="false" hidden>Start the Nucor walkthrough <span aria-hidden="true">→</span></button>
-        <a href="#steel-comparison" class="peer-jump">Compare steel producers ↓</a>
+        <a href="#steel-comparison" class="peer-jump">Compare steel producers <span aria-hidden="true">↓</span></a>
       </div>
+      <dl id="hero-stats" class="hero-stats" hidden>
+        <div><dt>Companies</dt><dd id="stat-companies"></dd></div>
+        <div><dt>Disclosed maturity buckets</dt><dd id="stat-buckets"></dd></div>
+        <div><dt>Source</dt><dd>FY2025 10-K</dd></div>
+        <div><dt>Runs</dt><dd>In your browser</dd></div>
+      </dl>
     </div>
 
     <noscript><p class="notice">Enable JavaScript to run a scenario. <a href="https://refilens.pages.dev/">Open the public simulator</a>.</p></noscript>
@@ -78,13 +100,15 @@
       </section>
 
       <div class="company-select">
-        <label for="company">Company</label>
-        <select id="company"></select>
-        <a href="#limites" class="limits-jump">Explore refinancing needs ↓</a>
+        <span class="eyebrow" id="company-label-text">Company</span>
+        <div id="company-tabs" class="company-tabs" role="group" aria-labelledby="company-label-text"></div>
+        <label class="company-dropdown" for="company"><span class="sr-only">Company</span><select id="company"></select></label>
+        <a href="#limites" class="limits-jump">Explore refinancing needs <span aria-hidden="true">↓</span></a>
       </div>
 
-      <div class="grid">
+      <div class="grid" id="simulator">
         <section class="panel evidence" id="evidence" aria-labelledby="company-name">
+          <p class="eyebrow"><span class="idx">01</span> Filing data</p>
           <div class="company-heading">
             <h2 id="company-name"></h2>
             <span id="company-ticker" class="ticker"></span>
@@ -92,9 +116,11 @@
           <dl class="facts">
             <div><dt>Cash at FY2025 close</dt><dd id="opening-cash"></dd></div>
             <div><dt>FY2025 operating cash flow</dt><dd id="source-cfo"></dd></div>
+            <div><dt id="due-next-label">Principal due in 2026</dt><dd id="due-next"></dd></div>
+            <div><dt id="due-later-label">Principal due after 2030</dt><dd id="due-later"></dd></div>
           </dl>
           <h3>Debt maturities</h3>
-          <p class="muted chart-caption">Select a year to model cash through that year-end.</p>
+          <p class="muted chart-caption">Select a year to model cash through that year-end. Shaded years are included in the projection.</p>
           <div id="schedule" class="chart" role="group" aria-label="Debt maturities"></div>
           <p id="selected-bucket" class="bucket" aria-live="polite"></p>
           <details class="source">
@@ -106,6 +132,7 @@
         </section>
 
         <section class="panel simulation" aria-labelledby="sim-title">
+          <p class="eyebrow"><span class="idx">02</span> Scenario</p>
           <h2 id="sim-title" tabindex="-1">Refinancing simulator</h2>
           <p id="simulation-period" class="sim-period"></p>
           <div class="presets" role="group" aria-label="Scenario presets">
@@ -149,6 +176,7 @@
       <section id="comparison" class="panel comparison" aria-labelledby="comparison-title">
         <div class="comparison-header">
           <div>
+            <p class="eyebrow"><span class="idx">03</span> Cash path</p>
             <h2 id="comparison-title">Projected cash balances</h2>
             <p class="muted">Reference case assumes 100% refinancing at 6% and repeats FY2025 operating cash flow.</p>
           </div>
@@ -186,6 +214,7 @@
       <section id="limites" class="panel limits" aria-labelledby="limits-title">
         <div class="limits-header">
           <div>
+            <p class="eyebrow"><span class="idx">04</span> Reserve</p>
             <h2 id="limits-title">How much refinancing is needed?</h2>
             <p class="muted">Set a minimum cash balance. The table shows which combinations meet it at every year-end.</p>
           </div>
@@ -222,6 +251,7 @@
       </section>
 
       <section id="steel-comparison" class="panel peer-comparison" aria-labelledby="peer-title" tabindex="-1" hidden>
+        <p class="eyebrow"><span class="idx">05</span> Peers</p>
         <h2 id="peer-title">Nucor vs. Steel Dynamics</h2>
         <p class="muted peer-intro">Two U.S. steel producers. See how the same scenario affects the cash each has left through 2027.</p>
         <div class="presets" role="group" aria-label="Shared scenario for both steel producers">
@@ -257,7 +287,7 @@
   </main>
 
   <footer class="shell footer">
-    <span>RefiLens · Historical filings · Illustrative scenarios</span>
+    <span><strong>RefiLens</strong> · Historical filings · Illustrative scenarios, not investment advice</span>
     <a href="https://github.com/GinesN/RefiLens" target="_blank" rel="noopener noreferrer">Source code ↗</a>
   </footer>
 </body>

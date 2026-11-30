@@ -150,6 +150,9 @@ def main() -> None:
     ]:
         shutil.copyfile(ROOT / "site" / name, OUT / name)
     shutil.copyfile(FINANCE / "liquidity.py", OUT / "liquidity.py")
+    (OUT / "fonts").mkdir()
+    for font in sorted((ROOT / "site/fonts").iterdir()):
+        shutil.copyfile(font, OUT / "fonts" / font.name)
     (OUT / "companies.json").write_text(json.dumps({
         "companies": companies,
         "defaults": DEFAULTS,

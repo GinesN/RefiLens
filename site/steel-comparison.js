@@ -14,7 +14,31 @@ export function bindSteelComparison({ comparison, money, millions }) {
   const buttons = [...section.querySelectorAll("[data-peer-scenario]")];
   const reserve = money(comparison.reserve);
 
-  function renderIssuer(company) {
+  function duel(company, axis) {
+    const wrap = document.createElement("div");
+    wrap.className = "duel";
+    wrap.setAttribute("aria-hidden", "true");
+    const position = (value) => `${(100 * (value - axis.min)) / (axis.max - axis.min)}%`;
+    const value = Number(company.closing);
+    const fill = document.createElement("span");
+    fill.className = "duel-fill";
+    fill.dataset.negative = String(value < 0);
+    fill.style.left = position(Math.min(0, value));
+    fill.style.width = `${(100 * Math.abs(value)) / (axis.max - axis.min)}%`;
+    wrap.append(fill);
+    for (const [name, at, label] of [["zero", 0, "0"], ["reserve", Number(comparison.reserve), "Reserve"]]) {
+      const tick = document.createElement("span");
+      const text = document.createElement("span");
+      tick.className = `duel-tick ${name}`;
+      tick.style.left = position(at);
+      text.textContent = label;
+      tick.append(text);
+      wrap.append(tick);
+    }
+    return wrap;
+  }
+
+  function renderIssuer(company, axis) {
     const article = document.createElement("article");
     article.className = "peer-issuer";
     article.setAttribute("aria-label", company.name);
@@ -47,7 +71,7 @@ export function bindSteelComparison({ comparison, money, millions }) {
       line.append(term, amount);
       metrics.append(line);
     }
-    article.append(heading, metrics);
+    article.append(heading, metrics, duel(company, axis));
     return article;
   }
 
@@ -57,7 +81,12 @@ export function bindSteelComparison({ comparison, money, millions }) {
       button.setAttribute("aria-pressed", String(button.dataset.peerScenario === key));
     });
     settings.textContent = `${share}% refinanced · ${rate}% new rate · ${decline}% drop in operating cash · ${reserve} reserve`;
-    results.replaceChildren(...companies.map(renderIssuer));
+    const closings = companies.map((company) => Number(company.closing));
+    const axis = {
+      min: Math.min(0, ...closings),
+      max: Math.max(Number(comparison.reserve), ...closings) * 1.08,
+    };
+    results.replaceChildren(...companies.map((company) => renderIssuer(company, axis)));
     takeaway.textContent = takeaways[key];
     const rows = [
       ["FY2025 closing cash", "opening"],

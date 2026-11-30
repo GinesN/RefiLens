@@ -1,7 +1,7 @@
-import { drawTrajectory } from "./chart.js?v=6";
+import { bindTrajectoryHover, drawTrajectory } from "./chart.js?v=7";
 import { bindMatrix } from "./sensitivity.js?v=6";
 import { bindNucorGuide } from "./nucor-guide.js?v=8";
-import { bindSteelComparison } from "./steel-comparison.js?v=8";
+import { bindSteelComparison } from "./steel-comparison.js?v=9";
 
 const byId = (id) => document.getElementById(id);
 const controls = ["share", "rate", "decline"];
@@ -20,8 +20,20 @@ function money(amount) {
   return `${negative ? "−" : ""}$${millions(Math.abs(Number(amount)))}m`;
 }
 
+function compactMoney(amount) {
+  const value = Number(amount) / 1_000_000;
+  const digits = value === 0 ? 0 : value < 1 ? 2 : value < 10 ? 1 : 0;
+  return `$${new Intl.NumberFormat("en-US", { maximumFractionDigits: digits }).format(value)}m`;
+}
+
 function setText(id, value) {
   byId(id).textContent = value;
+}
+
+function fillSlider(input) {
+  const min = Number(input.min) || 0;
+  const max = Number(input.max) || 100;
+  input.style.setProperty("--fill", `${(100 * (Number(input.value) - min)) / (max - min)}%`);
 }
 
 let data;
@@ -52,7 +64,14 @@ function difference(amount) {
 
 function showCash(result) {
   byId("result").dataset.negative = Number(result.closing) < 0;
-  setText("closing-cash", money(result.closing));
+  const closing = byId("closing-cash");
+  const next = money(result.closing);
+  if (closing.textContent !== next) {
+    closing.classList.remove("pulse");
+    void closing.offsetWidth;
+    closing.classList.add("pulse");
+  }
+  setText("closing-cash", next);
   let note = `${difference(result.delta)} vs. the reference case.`;
   if (Number(result.delta) === 0) note = "Cash matches the reference case.";
   if (Number(result.closing) < 0) note = "This scenario has a funding shortfall.";
@@ -78,8 +97,8 @@ function showCash(result) {
   }));
 }
 
-function redraw() {
-  if (analysis) drawTrajectory(byId("cash-chart"), company.cash, analysis.years, endYear, analysis.reserve);
+function redraw(animate = false) {
+  if (analysis) drawTrajectory(byId("cash-chart"), company.cash, analysis.years, endYear, analysis.reserve, { animate });
 }
 
 function showLimits(result, yearIndex) {
@@ -132,7 +151,7 @@ function showSelectedYear() {
     element.dataset.sign = Number(amount) < 0 ? "loss" : Number(amount) > 0 ? "gain" : "flat";
   }
   setText("baseline-cash", `Reference case year-end cash: ${money(result.reference)}.`);
-  redraw();
+  redraw(true);
   nucorGuide?.refresh();
 }
 
@@ -230,7 +249,10 @@ function controlValues() {
 
 function calculate() {
   const values = controlValues();
-  for (const key of controls) setText(`${key}-label`, `${formatter.format(values[key])}%`);
+  for (const key of controls) {
+    setText(`${key}-label`, `${formatter.format(values[key])}%`);
+    fillSlider(byId(key));
+  }
   for (const button of presetButtons) {
     button.setAttribute("aria-pressed", String(matches(values, data.presets[button.dataset.preset])));
   }
@@ -277,6 +299,13 @@ function calculate() {
   }, 90);
 }
 
+function updateHorizon() {
+  bucketButtons.forEach((button, i) => {
+    const year = company.schedule[i].year;
+    button.dataset.horizon = String(year !== null && year <= endYear);
+  });
+}
+
 function chooseBucket(index) {
   const entry = company.schedule[index];
   bucketButtons.forEach((button, i) => button.setAttribute("aria-pressed", String(index === i)));
@@ -288,6 +317,7 @@ function chooseBucket(index) {
   const first = company.period.year + 1;
   const horizon = endYear === first ? String(first) : `${first}–${endYear}`;
   setText("selected-bucket", `${endYear} · ${money(entry.amount)} in principal`);
+  updateHorizon();
   setText("simulation-period", `${horizon} scenario · ${money(entry.amount)} due in ${endYear}`);
   setText("result-caption", `Projected cash at ${endYear} year-end`);
   if (analysis) showSelectedYear();
@@ -301,6 +331,7 @@ function renderSchedule() {
     const button = document.createElement("button");
     const column = document.createElement("span");
     const label = document.createElement("span");
+    const amount = document.createElement("span");
     const year = entry.year ?? `${company.period.year + 6}+`;
     button.type = "button";
     button.className = entry.year === null ? "bar-button later" : "bar-button";
@@ -310,7 +341,11 @@ function renderSchedule() {
     const relativeHeight = 100 * Number(entry.amount) / max;
     column.style.setProperty("--height", `${relativeHeight}%`);
     label.textContent = year;
-    button.append(column, label);
+    label.className = "year";
+    amount.textContent = compactMoney(entry.amount);
+    amount.className = "amount";
+    amount.setAttribute("aria-hidden", "true");
+    button.append(amount, column, label);
     button.addEventListener("click", () => chooseBucket(index));
     return button;
   });
@@ -332,6 +367,15 @@ function selectCompany() {
   setText("company-ticker", company.ticker);
   setText("opening-cash", money(company.cash));
   setText("source-cfo", money(company.operating_cash_flow));
+  const dated = company.schedule.filter((entry) => entry.year !== null);
+  const later = company.schedule.find((entry) => entry.year === null);
+  setText("due-next-label", `Principal due in ${dated[0].year}`);
+  setText("due-next", money(dated[0].amount));
+  setText("due-later-label", `Principal due after ${dated[dated.length - 1].year}`);
+  setText("due-later", money(later.amount));
+  byId("company-tabs").querySelectorAll("button").forEach((tab) => {
+    tab.setAttribute("aria-pressed", String(tab.dataset.ticker === company.ticker));
+  });
   setText("source-scope", source.scope);
   const filed = new Date(`${source.filed}T00:00:00Z`);
   const filedLabel = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(filed);
@@ -353,13 +397,50 @@ function applyGuideScenario(ticker, year, reserve, values) {
   calculate();
 }
 
+function bindSectionNav() {
+  const nav = byId("sitenav");
+  const links = [...nav.querySelectorAll("a")];
+  const sections = new Map(links.map((link) => [document.querySelector(link.getAttribute("href")), link]));
+  nav.hidden = false;
+  if (!("IntersectionObserver" in window)) return;
+  const update = () => {
+    const line = window.innerHeight * 0.4;
+    let current;
+    for (const section of sections.keys()) {
+      const box = section.getBoundingClientRect();
+      if (!section.hidden && box.top <= line && box.bottom > 90) current = section;
+    }
+    links.forEach((link) => link.removeAttribute("aria-current"));
+    if (current) sections.get(current).setAttribute("aria-current", "true");
+  };
+  const observer = new IntersectionObserver(update, { threshold: [0, 1] });
+  for (const section of sections.keys()) observer.observe(section);
+  addEventListener("scroll", update, { passive: true });
+  update();
+}
+
 async function init() {
-  const response = await fetch(new URL("./companies.json?v=8", import.meta.url));
+  const response = await fetch(new URL("./companies.json?v=9", import.meta.url));
   if (!response.ok) throw new Error("The company data could not be loaded.");
   data = await response.json();
   byId("company").replaceChildren(...data.companies.map(
     (entry) => new Option(`${entry.name} (${entry.ticker})`, entry.ticker),
   ));
+  byId("company-tabs").replaceChildren(...data.companies.map((entry) => {
+    const tab = document.createElement("button");
+    const code = document.createElement("small");
+    tab.type = "button";
+    tab.dataset.ticker = entry.ticker;
+    code.textContent = entry.ticker;
+    tab.append(entry.name, code);
+    tab.addEventListener("click", () => {
+      byId("company").value = entry.ticker;
+      selectCompany();
+    });
+    return tab;
+  }));
+  setText("stat-companies", String(data.companies.length));
+  setText("stat-buckets", String(data.companies.reduce((sum, entry) => sum + entry.schedule.length, 0)));
   selectCompany();
   byId("company").addEventListener("change", selectCompany);
   for (const key of controls) byId(key).addEventListener("input", calculate);
@@ -395,7 +476,13 @@ async function init() {
   });
   const steelComparison = bindSteelComparison({ comparison: data.steel_comparison, money, millions });
   byId("intro-actions").hidden = false;
-  new ResizeObserver(redraw).observe(byId("cash-chart"));
+  byId("hero-stats").hidden = false;
+  bindTrajectoryHover(byId("cash-chart"), (year) => {
+    const index = company.schedule.findIndex((entry) => entry.year === year);
+    if (index >= 0) chooseBucket(index);
+  });
+  new ResizeObserver(() => redraw()).observe(byId("cash-chart"));
+  bindSectionNav();
   if (location.hash === "#nucor-walkthrough") nucorGuide.open();
   if (location.hash === "#steel-comparison") steelComparison.scrollIntoView();
   if (location.hash === "#case") {
